@@ -391,7 +391,7 @@ const LIGHTS = [
   `@keyframes sweep { to { transform: translateX(100%) } }`,
 ].join('\n')
 const cycle = (name, at = 0) => ({ animation: `${name} ${SWEEP}s steps(1) ${at}s infinite` })
-// each clip leans like the nav's labels, about its own centre
+// everything leans like the nav's labels, each piece about its own centre: the clips, the ruler's ticks, the playhead
 const tilt = { transform: 'skewX(-6deg)', transformBox: 'fill-box', transformOrigin: 'center' }
 
 function Arrangement() {
@@ -402,7 +402,7 @@ function Arrangement() {
       <style>{LIGHTS}</style>
       <svg role="img" aria-label={hero.alt} viewBox="0 0 300 100" className="h-full w-full">
         {/* the ruler: a tick a bar, longer every four */}
-        <path d={Array.from({ length: BARS + 1 }, (_, b) => `M${(b * BAR).toFixed(2)} ${b % 4 ? 7 : 4}V9`).join('')} stroke="#fff" strokeOpacity=".2" {...line} />
+        <path d={Array.from({ length: BARS + 1 }, (_, b) => `M${(b * BAR).toFixed(2)} ${b % 4 ? 7 : 4}V9`).join('')} stroke="#fff" strokeOpacity=".2" style={tilt} {...line} />
         <g className="transition-opacity duration-700 group-hover:opacity-100 opacity-70">
           {ARRANGEMENT.map((c, i) => (
             <g key={i} style={tilt}>
@@ -413,7 +413,10 @@ function Arrangement() {
         </g>
         {/* each clip again, lit: hidden until the playhead first reaches it, then a cycle a sweep */}
         {!reduce && ARRANGEMENT.map((c, i) => {
-          const at = (c.from / BARS) * SWEEP
+          // the leaning playhead is ahead of its middle above the drawing's middle row and behind it below: a clip lights
+          // when the line reaches it on its own row
+          const lean = Math.tan((6 * Math.PI) / 180) * (50 - (c.rect.y + c.rect.height / 2))
+          const at = ((c.from * BAR - lean) / 300) * SWEEP
           return (
             <g key={i} opacity="0" style={{ ...cycle(`lit-${i}`, at), ...tilt }}>
               <rect {...c.rect} fill="#a855f7" stroke="none" opacity="0" style={cycle('hit-fill', at)} />
@@ -430,7 +433,7 @@ function Arrangement() {
       {/* the playhead: a layer as wide as the drawing slides its own width, carrying a line on its left edge */}
       {!reduce && (
         <span aria-hidden className="absolute inset-0" style={{ animation: `sweep ${SWEEP}s linear infinite` }}>
-          <span className="absolute inset-y-0 left-0 w-px bg-white/80 shadow-[-1px_0_rgb(224_64_251/.7),1px_0_rgb(34_211_238/.7)]" />
+          <span className="absolute inset-y-0 left-0 w-px bg-white/80 shadow-[-1px_0_rgb(224_64_251/.7),1px_0_rgb(34_211_238/.7)]" style={tilt} />
         </span>
       )}
     </span>
