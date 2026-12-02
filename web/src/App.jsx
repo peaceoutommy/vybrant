@@ -245,7 +245,7 @@ function NavBar() {
     // the fog strip, not backdrop-blur: the blur cost ~40% of the frame rate over the moving fog. The page colour
     // underneath only shows until the first fog frame.
     // on phones it sits at the top, on wider screens at the bottom
-    <nav aria-label="Main" className="fixed inset-x-0 top-0 z-20 overflow-hidden rounded-b-xl border-b border-white/[.08] bg-[#0b0a10] md:top-auto md:bottom-0 md:rounded-t-xl md:rounded-b-none md:border-t md:border-b-0">
+    <nav aria-label="Main" className="fixed inset-x-0 top-0 z-20 overflow-hidden border-b border-white/[.08] bg-[#0b0a10] md:top-auto md:bottom-0 md:border-t md:border-b-0">
       <FogStrip />
       <div className="relative grid h-16 grid-cols-5 md:h-20 md:grid-cols-6">
         {items.map((n, i) => (
@@ -306,7 +306,7 @@ const section = 'mt-40 md:mt-56' // margin, not padding: a nav link lands on the
 /* ---------- hero ---------- */
 
 
-// big two-line words, bottom left, swapping every few seconds (held still with reduced motion)
+// big two-line words, bottom left (bottom right on phones), swapping every few seconds (held still with reduced motion)
 function Words() {
   const reduce = useReducedMotion()
   const [i, setI] = useState(0)
@@ -317,7 +317,7 @@ function Words() {
   }, [reduce])
   const [a, b] = hero.pairs[i]
   return (
-    <h1 className="relative">
+    <h1 className="relative text-right md:text-left">
       <span className="sr-only">{hero.label}: {hero.tagline.join(' ')}</span>
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
@@ -516,7 +516,7 @@ function CookieNotice() {
     setOpen(false)
   }
   return (
-    <div role="region" aria-label="Cookies" className={`${glass} fixed right-4 bottom-4 left-4 z-30 flex items-center gap-4 bg-[#0c0a12]/90 p-4 sm:left-auto sm:max-w-sm md:bottom-24`}>
+    <div role="region" aria-label="Cookies" className={`${glass} fixed right-4 bottom-4 left-4 z-30 flex items-center gap-4 bg-[#0c0a12]/90 p-4 [--frost:.85] sm:left-auto sm:max-w-sm md:bottom-24`}>
       <p className="text-sm leading-relaxed text-white/70">{cookies.text}</p>
       <button className={`${mono} shrink-0 rounded-full bg-white/90 px-4 py-2.5 text-[#060509] hover:bg-white`} onClick={close}>{cookies.ok}</button>
     </div>

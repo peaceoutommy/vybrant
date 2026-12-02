@@ -25,11 +25,11 @@ section { scroll-margin-top: 6.5rem; } /* phones: below the navbar at the top */
 /* Glass cards without backdrop-filter, which costs about half the frame rate over the moving fog: a dark
    fill, a soft light falloff from the top-left and fine white grain fake the frost. All static, so free. */
 .frost {
-  background-color: rgb(0 0 0 / var(--frost, .55)); /* --frost: how opaque the dark fill is */
+  background-color: rgb(0 0 0 / var(--frost, .3)); /* --frost: how opaque the dark fill is */
   background-image:
     /* --frost-light: how bright the top-left falloff is */
     linear-gradient(140deg, rgb(255 255 255 / var(--frost-light, .05)), rgb(255 255 255 / calc(var(--frost-light, .05) / 5)) 45%, transparent 70%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .14 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .07 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
 }
 
 /* glitch icons: a magenta and a cyan copy split off the mark. An icon glitches when it is hovered or focused, and
