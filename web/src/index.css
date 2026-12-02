@@ -7,7 +7,8 @@
 
 html { scroll-behavior: smooth; }
 body { background: #0b0a10; color: rgb(255 255 255 / 0.9); -webkit-font-smoothing: antialiased; }
-section { scroll-margin-top: 2.5rem; }
+section { scroll-margin-top: 6.5rem; } /* phones: below the navbar at the top */
+@media (min-width: 48rem) { section { scroll-margin-top: 2.5rem; } }
 ::selection { background: rgb(224 64 251 / .35); }
 
 

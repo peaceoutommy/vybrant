@@ -160,7 +160,8 @@ function scrollPosition(els) {
   return i + t * t * (3 - 2 * t)
 }
 
-// The navbar's background: the bottom strip of the page's fog, copied from the fog canvas on each new fog frame, so
+// The navbar's background: the strip of the page's fog behind it (the top on phones, the bottom on wider screens), copied
+// from the fog canvas on each new fog frame, so
 // the bar looks see-through while the page scrolling underneath stays hidden. Same low resolution as the fog, so
 // the browser stretches it the same way.
 function FogStrip() {
@@ -171,7 +172,8 @@ function FogStrip() {
       const sh = (fog.height * cv.clientHeight) / innerHeight // the fog rows behind the bar
       const h = Math.max(1, Math.round(sh))
       if (cv.width !== fog.width || cv.height !== h) { cv.width = fog.width; cv.height = h }
-      cv.getContext('2d').drawImage(fog, 0, fog.height - sh, fog.width, sh, 0, 0, cv.width, h)
+      const sy = (fog.height * cv.getBoundingClientRect().top) / innerHeight
+      cv.getContext('2d').drawImage(fog, 0, sy, fog.width, sh, 0, 0, cv.width, h)
     }
     fogFrames.add(draw)
     return () => { fogFrames.delete(draw) }
@@ -242,7 +244,8 @@ function NavBar() {
   return (
     // the fog strip, not backdrop-blur: the blur cost ~40% of the frame rate over the moving fog. The page colour
     // underneath only shows until the first fog frame.
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-xl border-t border-white/[.08] bg-[#0b0a10]">
+    // on phones it sits at the top, on wider screens at the bottom
+    <nav aria-label="Main" className="fixed inset-x-0 top-0 z-20 overflow-hidden rounded-b-xl border-b border-white/[.08] bg-[#0b0a10] md:top-auto md:bottom-0 md:rounded-t-xl md:rounded-b-none md:border-t md:border-b-0">
       <FogStrip />
       <div className="relative grid h-16 grid-cols-5 md:h-20 md:grid-cols-6">
         {items.map((n, i) => (
@@ -494,7 +497,7 @@ function CookieNotice() {
     setOpen(false)
   }
   return (
-    <div role="region" aria-label="Cookies" className={`${glass} fixed right-4 bottom-20 left-4 z-30 flex items-center gap-4 bg-[#0c0a12]/90 p-4 sm:left-auto sm:max-w-sm md:bottom-24`}>
+    <div role="region" aria-label="Cookies" className={`${glass} fixed right-4 bottom-4 left-4 z-30 flex items-center gap-4 bg-[#0c0a12]/90 p-4 sm:left-auto sm:max-w-sm md:bottom-24`}>
       <p className="text-sm leading-relaxed text-white/70">{cookies.text}</p>
       <button className={`${mono} shrink-0 rounded-full bg-white/90 px-4 py-2.5 text-[#060509] hover:bg-white`} onClick={close}>{cookies.ok}</button>
     </div>
@@ -634,7 +637,7 @@ function Site() {
   return (
     <MotionConfig reducedMotion="user">
       <Sky />
-      <main className="mx-auto max-w-[1400px] px-5 pb-40 md:px-10 lg:px-16">
+      <main className="mx-auto max-w-[1400px] px-5 pt-16 pb-40 md:px-10 md:pt-0 lg:px-16">
         <section id="home">
           <Hero />
 
