@@ -245,7 +245,7 @@ function NavBar() {
     // the fog strip, not backdrop-blur: the blur cost ~40% of the frame rate over the moving fog. The page colour
     // underneath only shows until the first fog frame.
     // on phones it sits at the top, on wider screens at the bottom
-    <nav aria-label="Main" className="fixed inset-x-0 top-0 z-20 overflow-hidden border-b border-white/[.08] bg-[#0b0a10] md:top-auto md:bottom-0 md:rounded-t-xl md:border-t md:border-b-0">
+    <nav aria-label="Main" className="fixed inset-x-0 top-0 z-20 overflow-hidden border-b border-white/[.08] bg-[#0b0a10] md:top-auto md:bottom-0 md:border-t md:border-b-0">
       <FogStrip />
       <div className="relative grid h-16 grid-cols-5 md:h-20 md:grid-cols-6">
         {items.map((n, i) => (
