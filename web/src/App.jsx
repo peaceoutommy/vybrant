@@ -339,7 +339,7 @@ function Words() {
 
 // the app's playlist as a line drawing: tracks of clip outlines with their notes inside, and a playhead that sweeps across,
 // lighting each clip with the nav's magenta/cyan fringe as it passes (held still with reduced motion)
-const BARS = 16, BAR = 300 / BARS, LANE = 17.6, SWEEP = 10
+const BARS = 16, BAR = 300 / BARS, LANE = 17.6, SWEEP = 6
 const CLIPS = [ // [track, from bar, to bar, what's inside]
   [0, 0, 4, 'drums'], [0, 4, 8, 'drums'], [0, 8, 12, 'drums'], [0, 12, 16, 'drums'],
   [1, 2, 8, 'bass'], [1, 8, 16, 'bass'],
@@ -375,7 +375,7 @@ function notes(kind, from, to, top) {
 }
 const ARRANGEMENT = CLIPS.map(([track, from, to, kind]) => {
   const top = 12 + track * LANE
-  return { from, to, rect: { x: from * BAR + 0.6, y: top, width: (to - from) * BAR - 1.2, height: LANE - 3, rx: 1.2 }, d: notes(kind, from, to, top) }
+  return { from, to, rect: { x: from * BAR + 0.6, y: top, width: (to - from) * BAR - 1.2, height: LANE - 3 }, d: notes(kind, from, to, top) }
 })
 
 // The lighting, as CSS on one timeline with the playhead (a cycle per sweep, each clip's cycle starting as the playhead
@@ -391,6 +391,8 @@ const LIGHTS = [
   `@keyframes sweep { to { transform: translateX(100%) } }`,
 ].join('\n')
 const cycle = (name, at = 0) => ({ animation: `${name} ${SWEEP}s steps(1) ${at}s infinite` })
+// each clip leans like the nav's labels, about its own centre
+const tilt = { transform: 'skewX(-6deg)', transformBox: 'fill-box', transformOrigin: 'center' }
 
 function Arrangement() {
   const reduce = useReducedMotion()
@@ -403,7 +405,7 @@ function Arrangement() {
         <path d={Array.from({ length: BARS + 1 }, (_, b) => `M${(b * BAR).toFixed(2)} ${b % 4 ? 7 : 4}V9`).join('')} stroke="#fff" strokeOpacity=".2" {...line} />
         <g className="transition-opacity duration-700 group-hover:opacity-100 opacity-70">
           {ARRANGEMENT.map((c, i) => (
-            <g key={i}>
+            <g key={i} style={tilt}>
               <rect {...c.rect} stroke="#fff" strokeOpacity=".3" {...line} />
               <path d={c.d} stroke="#fff" strokeOpacity=".4" {...line} />
             </g>
@@ -413,7 +415,7 @@ function Arrangement() {
         {!reduce && ARRANGEMENT.map((c, i) => {
           const at = (c.from / BARS) * SWEEP
           return (
-            <g key={i} opacity="0" style={cycle(`lit-${i}`, at)}>
+            <g key={i} opacity="0" style={{ ...cycle(`lit-${i}`, at), ...tilt }}>
               <rect {...c.rect} fill="#a855f7" stroke="none" opacity="0" style={cycle('hit-fill', at)} />
               {[['#e040fb', 'hit-red', 0.65], ['#22d3ee', 'hit-blue', 0.65], ['#fff', null, 0.9]].map(([color, hit, o]) => (
                 <g key={color} stroke={color} strokeOpacity={o} style={hit && cycle(hit, at)}>
