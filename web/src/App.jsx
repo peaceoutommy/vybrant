@@ -387,7 +387,7 @@ const LIGHTS = [
   ...ARRANGEMENT.map((c, i) => `@keyframes lit-${i} { 0% { opacity: .4 } ${pct(100)} { opacity: 1 } ${pct(200)} { opacity: .7 } ${pct(300)} { opacity: 1 } ${((c.to - c.from) / BARS * 100).toFixed(3)}%, 100% { opacity: 0 } }`),
   `@keyframes hit-red { ${jitter(1)} ${pct(400)}, 100% { transform: translate(-.5px, 0) } }`,
   `@keyframes hit-blue { ${jitter(-1)} ${pct(400)}, 100% { transform: translate(.5px, 0) } }`,
-  `@keyframes hit-fill { 0% { opacity: .35 } ${pct(100)} { opacity: .2 } ${pct(200)} { opacity: .1 } ${pct(300)}, 100% { opacity: 0 } }`,
+  `@keyframes hit-fill { 0% { opacity: .22 } ${pct(100)} { opacity: .12 } ${pct(200)} { opacity: .06 } ${pct(300)}, 100% { opacity: 0 } }`,
   `@keyframes sweep { to { transform: translateX(100%) } }`,
 ].join('\n')
 const cycle = (name, at = 0) => ({ animation: `${name} ${SWEEP}s steps(1) ${at}s infinite` })
@@ -406,8 +406,8 @@ function Arrangement() {
         <g className="transition-opacity duration-700 group-hover:opacity-100 opacity-70">
           {ARRANGEMENT.map((c, i) => (
             <g key={i} style={tilt}>
-              <rect {...c.rect} stroke="#fff" strokeOpacity=".3" {...line} />
-              <path d={c.d} stroke="#fff" strokeOpacity=".4" {...line} />
+              <rect {...c.rect} stroke="#fff" strokeOpacity=".2" {...line} />
+              <path d={c.d} stroke="#fff" strokeOpacity=".27" {...line} />
             </g>
           ))}
         </g>
@@ -417,7 +417,7 @@ function Arrangement() {
           return (
             <g key={i} opacity="0" style={{ ...cycle(`lit-${i}`, at), ...tilt }}>
               <rect {...c.rect} fill="#a855f7" stroke="none" opacity="0" style={cycle('hit-fill', at)} />
-              {[['#e040fb', 'hit-red', 0.65], ['#22d3ee', 'hit-blue', 0.65], ['#fff', null, 0.9]].map(([color, hit, o]) => (
+              {[['#e040fb', 'hit-red', 0.3], ['#22d3ee', 'hit-blue', 0.3], ['#fff', null, 0.45]].map(([color, hit, o]) => (
                 <g key={color} stroke={color} strokeOpacity={o} style={hit && cycle(hit, at)}>
                   <rect {...c.rect} {...line} />
                   <path d={c.d} {...line} />
