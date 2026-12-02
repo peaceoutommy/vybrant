@@ -378,12 +378,26 @@ const ARRANGEMENT = CLIPS.map(([track, from, to, kind]) => {
   return { from, to, rect: { x: from * BAR + 0.6, y: top, width: (to - from) * BAR - 1.2, height: LANE - 3, rx: 1.2 }, d: notes(kind, from, to, top) }
 })
 
+// The lighting, as CSS on one timeline with the playhead (a cycle per sweep, each clip's cycle starting as the playhead
+// reaches it): the clip snaps on with the nav's glitch-in, its magenta and cyan copies jumping apart and the outline
+// flickering in 100 ms steps, a hit of fill like a pad being struck, then snaps off the moment the playhead leaves.
+const pct = ms => `${((ms / (SWEEP * 1000)) * 100).toFixed(3)}%`
+const jitter = sign => [[-2.5, 0.3], [1.5, -0.3], [-1.8, 0], [1.2, 0.3]].map(([x, y], k) => `${pct(k * 100)} { transform: translate(${sign * x}px, ${sign * y}px) }`).join(' ')
+const LIGHTS = [
+  ...ARRANGEMENT.map((c, i) => `@keyframes lit-${i} { 0% { opacity: .4 } ${pct(100)} { opacity: 1 } ${pct(200)} { opacity: .7 } ${pct(300)} { opacity: 1 } ${((c.to - c.from) / BARS * 100).toFixed(3)}%, 100% { opacity: 0 } }`),
+  `@keyframes hit-red { ${jitter(1)} ${pct(400)}, 100% { transform: translate(-.5px, 0) } }`,
+  `@keyframes hit-blue { ${jitter(-1)} ${pct(400)}, 100% { transform: translate(.5px, 0) } }`,
+  `@keyframes hit-fill { 0% { opacity: .35 } ${pct(100)} { opacity: .2 } ${pct(200)} { opacity: .1 } ${pct(300)}, 100% { opacity: 0 } }`,
+  `@keyframes sweep { to { transform: translateX(100%) } }`,
+].join('\n')
+const cycle = (name, at = 0) => ({ animation: `${name} ${SWEEP}s steps(1) ${at}s infinite` })
+
 function Arrangement() {
   const reduce = useReducedMotion()
   const line = { fill: 'none', vectorEffect: 'non-scaling-stroke' }
-  const loop = { duration: SWEEP, repeat: Infinity, ease: 'linear' }
   return (
     <span className="relative block aspect-[3/1] overflow-hidden">
+      <style>{LIGHTS}</style>
       <svg role="img" aria-label={hero.alt} viewBox="0 0 300 100" className="h-full w-full">
         {/* the ruler: a tick a bar, longer every four */}
         <path d={Array.from({ length: BARS + 1 }, (_, b) => `M${(b * BAR).toFixed(2)} ${b % 4 ? 7 : 4}V9`).join('')} stroke="#fff" strokeOpacity=".2" {...line} />
@@ -395,27 +409,27 @@ function Arrangement() {
             </g>
           ))}
         </g>
-        {/* each clip again, bright and split magenta/cyan, shown while the playhead is over it and fading just after */}
+        {/* each clip again, lit: hidden until the playhead first reaches it, then a cycle a sweep */}
         {!reduce && ARRANGEMENT.map((c, i) => {
-          const a = c.from / BARS, b = c.to / BARS
+          const at = (c.from / BARS) * SWEEP
           return (
-            <motion.g key={i} initial={{ opacity: 0 }} animate={{ opacity: [0, 0, 1, 1, 0, 0] }}
-              transition={{ ...loop, times: [0, a, Math.min(a + 0.01, 1), b, Math.min(b + 0.05, 1), 1] }}>
-              {[['#e040fb', -0.5, 0.6], ['#22d3ee', 0.5, 0.6], ['#fff', 0, 0.85]].map(([color, dx, o]) => (
-                <g key={color} transform={`translate(${dx} 0)`} stroke={color} strokeOpacity={o}>
+            <g key={i} opacity="0" style={cycle(`lit-${i}`, at)}>
+              <rect {...c.rect} fill="#a855f7" stroke="none" opacity="0" style={cycle('hit-fill', at)} />
+              {[['#e040fb', 'hit-red', 0.65], ['#22d3ee', 'hit-blue', 0.65], ['#fff', null, 0.9]].map(([color, hit, o]) => (
+                <g key={color} stroke={color} strokeOpacity={o} style={hit && cycle(hit, at)}>
                   <rect {...c.rect} {...line} />
                   <path d={c.d} {...line} />
                 </g>
               ))}
-            </motion.g>
+            </g>
           )
         })}
       </svg>
       {/* the playhead: a layer as wide as the drawing slides its own width, carrying a line on its left edge */}
       {!reduce && (
-        <motion.span aria-hidden className="absolute inset-0" animate={{ x: ['0%', '100%'] }} transition={loop}>
-          <span className="absolute inset-y-0 left-0 w-px bg-white/70 shadow-[-1px_0_rgb(224_64_251/.6),1px_0_rgb(34_211_238/.6)]" />
-        </motion.span>
+        <span aria-hidden className="absolute inset-0" style={{ animation: `sweep ${SWEEP}s linear infinite` }}>
+          <span className="absolute inset-y-0 left-0 w-px bg-white/80 shadow-[-1px_0_rgb(224_64_251/.7),1px_0_rgb(34_211_238/.7)]" />
+        </span>
       )}
     </span>
   )
