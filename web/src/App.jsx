@@ -306,7 +306,7 @@ const section = 'mt-40 md:mt-56' // margin, not padding: a nav link lands on the
 /* ---------- hero ---------- */
 
 
-// big two-line words, bottom left, swapping every few seconds (held still with reduced motion)
+// big two-line words, bottom left (bottom right on phones), swapping every few seconds (held still with reduced motion)
 function Words() {
   const reduce = useReducedMotion()
   const [i, setI] = useState(0)
@@ -317,7 +317,7 @@ function Words() {
   }, [reduce])
   const [a, b] = hero.pairs[i]
   return (
-    <h1 className="relative">
+    <h1 className="relative text-right md:text-left">
       <span className="sr-only">{hero.label}: {hero.tagline.join(' ')}</span>
       <AnimatePresence mode="popLayout" initial={false}>
         <motion.span
