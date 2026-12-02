@@ -160,7 +160,8 @@ function scrollPosition(els) {
   return i + t * t * (3 - 2 * t)
 }
 
-// The navbar's background: the bottom strip of the page's fog, copied from the fog canvas on each new fog frame, so
+// The navbar's background: the strip of the page's fog behind it (the top on phones, the bottom on wider screens), copied
+// from the fog canvas on each new fog frame, so
 // the bar looks see-through while the page scrolling underneath stays hidden. Same low resolution as the fog, so
 // the browser stretches it the same way.
 function FogStrip() {
@@ -171,7 +172,8 @@ function FogStrip() {
       const sh = (fog.height * cv.clientHeight) / innerHeight // the fog rows behind the bar
       const h = Math.max(1, Math.round(sh))
       if (cv.width !== fog.width || cv.height !== h) { cv.width = fog.width; cv.height = h }
-      cv.getContext('2d').drawImage(fog, 0, fog.height - sh, fog.width, sh, 0, 0, cv.width, h)
+      const sy = (fog.height * cv.getBoundingClientRect().top) / innerHeight
+      cv.getContext('2d').drawImage(fog, 0, sy, fog.width, sh, 0, 0, cv.width, h)
     }
     fogFrames.add(draw)
     return () => { fogFrames.delete(draw) }
@@ -242,7 +244,8 @@ function NavBar() {
   return (
     // the fog strip, not backdrop-blur: the blur cost ~40% of the frame rate over the moving fog. The page colour
     // underneath only shows until the first fog frame.
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 overflow-hidden rounded-t-xl border-t border-white/[.08] bg-[#0b0a10]">
+    // on phones it sits at the top, on wider screens at the bottom
+    <nav aria-label="Main" className="fixed inset-x-0 top-0 z-20 overflow-hidden rounded-b-xl border-b border-white/[.08] bg-[#0b0a10] md:top-auto md:bottom-0 md:rounded-t-xl md:rounded-b-none md:border-t md:border-b-0">
       <FogStrip />
       <div className="relative grid h-16 grid-cols-5 md:h-20 md:grid-cols-6">
         {items.map((n, i) => (
@@ -334,6 +337,90 @@ function Words() {
   )
 }
 
+// the app's playlist as a line drawing: tracks of clip outlines with their notes inside, and a playhead that sweeps across,
+// lighting each clip with the nav's magenta/cyan fringe as it passes (held still with reduced motion)
+const BARS = 16, BAR = 300 / BARS, LANE = 17.6, SWEEP = 10
+const CLIPS = [ // [track, from bar, to bar, what's inside]
+  [0, 0, 4, 'drums'], [0, 4, 8, 'drums'], [0, 8, 12, 'drums'], [0, 12, 16, 'drums'],
+  [1, 2, 8, 'bass'], [1, 8, 16, 'bass'],
+  [2, 4, 16, 'chords'],
+  [3, 8, 12, 'lead'], [3, 12, 16, 'lead'],
+  [4, 10, 16, 'audio'],
+]
+const CHORDS = [[0, 2, 4], [1, 3, 4], [0, 1, 3], [0, 2, 3]] // rows of the chord shapes, one a bar
+const LEAD = [1, 0, 2, 1, 3, 2, 1, 0, 2, 3, 1, 2, 0, 1, 3, 2]
+// what a clip holds, as one path: notes are short dashes on five rows; audio is a waveform
+function notes(kind, from, to, top) {
+  const d = []
+  const dash = (at, row, len) => d.push(`M${(at * BAR).toFixed(2)} ${(top + 3 + row * 2.2).toFixed(2)}h${(len * BAR).toFixed(2)}`)
+  if (kind === 'audio') {
+    const mid = top + 7.3
+    for (let i = 0; i <= (to - from) * 24; i++) {
+      const at = from + 0.04 + i / 24 * 0.95, noise = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1
+      d.push(`${i ? 'L' : 'M'}${(at * BAR).toFixed(2)} ${(mid + (i % 2 ? 1 : -1) * noise * (2 + 3 * Math.abs(Math.sin(i / 9)))).toFixed(2)}`)
+    }
+    return d.join('')
+  }
+  for (let b = from; b < to; b++) {
+    if (kind === 'drums') for (let s = 0; s < 8; s++) {
+      dash(b + s / 8 + 0.03, 0, 0.05) // the hats on every eighth
+      if (s === 2 || s === 6) dash(b + s / 8 + 0.03, 2, 0.06) // the snare on two and four
+      if (s === 0 || s === 4 || (s === 5 && b % 2)) dash(b + s / 8 + 0.03, 4, 0.06) // the kick
+    }
+    if (kind === 'bass') for (const [at, len, row] of [[0, 0.2, 4], [0.375, 0.1, 3], [0.5, 0.2, 4], [0.875, 0.08, 2]]) dash(b + at + 0.03, row, len)
+    if (kind === 'chords') for (const row of CHORDS[b % 4]) dash(b + 0.04, row, 0.9)
+    if (kind === 'lead') for (let q = 0; q < 4; q++) dash(b + q / 4 + 0.03, LEAD[(b * 4 + q) % 16], q === 3 ? 0.18 : 0.12)
+  }
+  return d.join('')
+}
+const ARRANGEMENT = CLIPS.map(([track, from, to, kind]) => {
+  const top = 12 + track * LANE
+  return { from, to, rect: { x: from * BAR + 0.6, y: top, width: (to - from) * BAR - 1.2, height: LANE - 3, rx: 1.2 }, d: notes(kind, from, to, top) }
+})
+
+function Arrangement() {
+  const reduce = useReducedMotion()
+  const line = { fill: 'none', vectorEffect: 'non-scaling-stroke' }
+  const loop = { duration: SWEEP, repeat: Infinity, ease: 'linear' }
+  return (
+    <span className="relative block aspect-[3/1] overflow-hidden">
+      <svg role="img" aria-label={hero.alt} viewBox="0 0 300 100" className="h-full w-full">
+        {/* the ruler: a tick a bar, longer every four */}
+        <path d={Array.from({ length: BARS + 1 }, (_, b) => `M${(b * BAR).toFixed(2)} ${b % 4 ? 7 : 4}V9`).join('')} stroke="#fff" strokeOpacity=".2" {...line} />
+        <g className="transition-opacity duration-700 group-hover:opacity-100 opacity-70">
+          {ARRANGEMENT.map((c, i) => (
+            <g key={i}>
+              <rect {...c.rect} stroke="#fff" strokeOpacity=".3" {...line} />
+              <path d={c.d} stroke="#fff" strokeOpacity=".4" {...line} />
+            </g>
+          ))}
+        </g>
+        {/* each clip again, bright and split magenta/cyan, shown while the playhead is over it and fading just after */}
+        {!reduce && ARRANGEMENT.map((c, i) => {
+          const a = c.from / BARS, b = c.to / BARS
+          return (
+            <motion.g key={i} initial={{ opacity: 0 }} animate={{ opacity: [0, 0, 1, 1, 0, 0] }}
+              transition={{ ...loop, times: [0, a, Math.min(a + 0.01, 1), b, Math.min(b + 0.05, 1), 1] }}>
+              {[['#e040fb', -0.5, 0.6], ['#22d3ee', 0.5, 0.6], ['#fff', 0, 0.85]].map(([color, dx, o]) => (
+                <g key={color} transform={`translate(${dx} 0)`} stroke={color} strokeOpacity={o}>
+                  <rect {...c.rect} {...line} />
+                  <path d={c.d} {...line} />
+                </g>
+              ))}
+            </motion.g>
+          )
+        })}
+      </svg>
+      {/* the playhead: a layer as wide as the drawing slides its own width, carrying a line on its left edge */}
+      {!reduce && (
+        <motion.span aria-hidden className="absolute inset-0" animate={{ x: ['0%', '100%'] }} transition={loop}>
+          <span className="absolute inset-y-0 left-0 w-px bg-white/70 shadow-[-1px_0_rgb(224_64_251/.6),1px_0_rgb(34_211_238/.6)]" />
+        </motion.span>
+      )}
+    </span>
+  )
+}
+
 function Hero() {
   return (
     // clip: on phones the ring is wider than the screen
@@ -348,11 +435,11 @@ function Hero() {
         </div>
       </motion.div>
 
-      {/* the line through the middle, stopping short of the app, which sits inside a broken ring */}
+      {/* the line through the middle, stopping short of the arrangement, which sits inside a broken ring */}
       <motion.div {...rise} className="flex items-center justify-center gap-6 md:gap-8">
         <span aria-hidden className="hidden h-px flex-1 bg-gradient-to-r from-white/15 from-60% to-transparent md:block" />
         <div className="relative w-full max-w-[min(34rem,calc((100svh_-_4rem)*0.67))] shrink-0">
-          {/* sized from the screenshot: a 3:1 picture's corners fit inside from 106% of its width; the picture is capped by the
+          {/* sized from the drawing: a 3:1 picture's corners fit inside from 106% of its width; the picture is capped by the
               screen height so the ring stays within about four fifths of the hero */}
           <svg aria-hidden viewBox="0 0 100 100" className="pointer-events-none absolute top-1/2 left-1/2 -z-10 aspect-square w-[122%] -translate-x-1/2 -translate-y-1/2">
             {/* two quarter arcs, over the top left (210° to 300°) and under the bottom right (30° to 120°); each fades out at both
@@ -371,9 +458,7 @@ function Hero() {
             <path d="M92.87 74.75A49.5 49.5 0 0 1 25.25 92.87" fill="none" stroke="url(#arc-b)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           </svg>
           <a href="#features" className="group relative block">
-            <span className="block aspect-[3/1] overflow-hidden rounded-lg">
-              <img src={hero.shot.img} alt={hero.shot.alt} className="h-full w-full object-cover object-top transition-[filter,transform] duration-700 group-hover:scale-[1.03] group-hover:brightness-110" />
-            </span>
+            <Arrangement />
           </a>
         </div>
         <span aria-hidden className="hidden h-px flex-1 bg-gradient-to-l from-white/15 from-60% to-transparent md:block" />
@@ -412,7 +497,7 @@ function CookieNotice() {
     setOpen(false)
   }
   return (
-    <div role="region" aria-label="Cookies" className={`${glass} fixed right-4 bottom-20 left-4 z-30 flex items-center gap-4 bg-[#0c0a12]/90 p-4 sm:left-auto sm:max-w-sm md:bottom-24`}>
+    <div role="region" aria-label="Cookies" className={`${glass} fixed right-4 bottom-4 left-4 z-30 flex items-center gap-4 bg-[#0c0a12]/90 p-4 sm:left-auto sm:max-w-sm md:bottom-24`}>
       <p className="text-sm leading-relaxed text-white/70">{cookies.text}</p>
       <button className={`${mono} shrink-0 rounded-full bg-white/90 px-4 py-2.5 text-[#060509] hover:bg-white`} onClick={close}>{cookies.ok}</button>
     </div>
@@ -552,7 +637,7 @@ function Site() {
   return (
     <MotionConfig reducedMotion="user">
       <Sky />
-      <main className="mx-auto max-w-[1400px] px-5 pb-40 md:px-10 lg:px-16">
+      <main className="mx-auto max-w-[1400px] px-5 pt-16 pb-40 md:px-10 md:pt-0 lg:px-16">
         <section id="home">
           <Hero />
 

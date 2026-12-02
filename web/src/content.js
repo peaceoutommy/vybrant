@@ -17,7 +17,7 @@ export const hero = {
   tagline: ['A digital audio workstation', 'for Windows and Linux'],
   word: 'free',
   cta: { label: 'Download', href: '#download' },
-  shot: { img: '/showcase-playlist.webp', alt: 'The playlist: patterns, an audio loop and automation clips arranged over 24 bars' },
+  alt: 'A song arranged over 16 bars, drums, bass, chords, a lead and an audio loop, with a playhead sweeping across it',
   // the big words, bottom left; they swap every few seconds
   pairs: [['From first', 'loop'], ['to finished', 'track.']],
 }
