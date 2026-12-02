@@ -339,7 +339,7 @@ function Words() {
 
 // the app's playlist as a line drawing: tracks of clip outlines with their notes inside, and a playhead that sweeps across,
 // lighting each clip with the nav's magenta/cyan fringe as it passes (held still with reduced motion)
-const BARS = 16, BAR = 300 / BARS, LANE = 17.6, SWEEP = 10
+const BARS = 16, BAR = 300 / BARS, LANE = 17.6, SWEEP = 6
 const CLIPS = [ // [track, from bar, to bar, what's inside]
   [0, 0, 4, 'drums'], [0, 4, 8, 'drums'], [0, 8, 12, 'drums'], [0, 12, 16, 'drums'],
   [1, 2, 8, 'bass'], [1, 8, 16, 'bass'],
@@ -375,47 +375,66 @@ function notes(kind, from, to, top) {
 }
 const ARRANGEMENT = CLIPS.map(([track, from, to, kind]) => {
   const top = 12 + track * LANE
-  return { from, to, rect: { x: from * BAR + 0.6, y: top, width: (to - from) * BAR - 1.2, height: LANE - 3, rx: 1.2 }, d: notes(kind, from, to, top) }
+  return { from, to, rect: { x: from * BAR + 0.6, y: top, width: (to - from) * BAR - 1.2, height: LANE - 3 }, d: notes(kind, from, to, top) }
 })
+
+// The lighting, as CSS on one timeline with the playhead (a cycle per sweep, each clip's cycle starting as the playhead
+// reaches it): the clip snaps on with the nav's glitch-in, its magenta and cyan copies jumping apart and the outline
+// flickering in 100 ms steps, a hit of fill like a pad being struck, then snaps off the moment the playhead leaves.
+const pct = ms => `${((ms / (SWEEP * 1000)) * 100).toFixed(3)}%`
+const jitter = sign => [[-2.5, 0.3], [1.5, -0.3], [-1.8, 0], [1.2, 0.3]].map(([x, y], k) => `${pct(k * 100)} { transform: translate(${sign * x}px, ${sign * y}px) }`).join(' ')
+const LIGHTS = [
+  ...ARRANGEMENT.map((c, i) => `@keyframes lit-${i} { 0% { opacity: .4 } ${pct(100)} { opacity: 1 } ${pct(200)} { opacity: .7 } ${pct(300)} { opacity: 1 } ${((c.to - c.from) / BARS * 100).toFixed(3)}%, 100% { opacity: 0 } }`),
+  `@keyframes hit-red { ${jitter(1)} ${pct(400)}, 100% { transform: translate(-.5px, 0) } }`,
+  `@keyframes hit-blue { ${jitter(-1)} ${pct(400)}, 100% { transform: translate(.5px, 0) } }`,
+  `@keyframes hit-fill { 0% { opacity: .22 } ${pct(100)} { opacity: .12 } ${pct(200)} { opacity: .06 } ${pct(300)}, 100% { opacity: 0 } }`,
+  `@keyframes sweep { to { transform: translateX(100%) } }`,
+].join('\n')
+const cycle = (name, at = 0) => ({ animation: `${name} ${SWEEP}s steps(1) ${at}s infinite` })
+// everything leans like the nav's labels, each piece about its own centre: the clips, the ruler's ticks, the playhead
+const tilt = { transform: 'skewX(-6deg)', transformBox: 'fill-box', transformOrigin: 'center' }
 
 function Arrangement() {
   const reduce = useReducedMotion()
   const line = { fill: 'none', vectorEffect: 'non-scaling-stroke' }
-  const loop = { duration: SWEEP, repeat: Infinity, ease: 'linear' }
   return (
     <span className="relative block aspect-[3/1] overflow-hidden">
+      <style>{LIGHTS}</style>
       <svg role="img" aria-label={hero.alt} viewBox="0 0 300 100" className="h-full w-full">
         {/* the ruler: a tick a bar, longer every four */}
-        <path d={Array.from({ length: BARS + 1 }, (_, b) => `M${(b * BAR).toFixed(2)} ${b % 4 ? 7 : 4}V9`).join('')} stroke="#fff" strokeOpacity=".2" {...line} />
+        <path d={Array.from({ length: BARS + 1 }, (_, b) => `M${(b * BAR).toFixed(2)} ${b % 4 ? 7 : 4}V9`).join('')} stroke="#fff" strokeOpacity=".2" style={tilt} {...line} />
         <g className="transition-opacity duration-700 group-hover:opacity-100 opacity-70">
           {ARRANGEMENT.map((c, i) => (
-            <g key={i}>
-              <rect {...c.rect} stroke="#fff" strokeOpacity=".3" {...line} />
-              <path d={c.d} stroke="#fff" strokeOpacity=".4" {...line} />
+            <g key={i} style={tilt}>
+              <rect {...c.rect} stroke="#fff" strokeOpacity=".2" {...line} />
+              <path d={c.d} stroke="#fff" strokeOpacity=".27" {...line} />
             </g>
           ))}
         </g>
-        {/* each clip again, bright and split magenta/cyan, shown while the playhead is over it and fading just after */}
+        {/* each clip again, lit: hidden until the playhead first reaches it, then a cycle a sweep */}
         {!reduce && ARRANGEMENT.map((c, i) => {
-          const a = c.from / BARS, b = c.to / BARS
+          // the leaning playhead is ahead of its middle above the drawing's middle row and behind it below: a clip lights
+          // when the line reaches it on its own row
+          const lean = Math.tan((6 * Math.PI) / 180) * (50 - (c.rect.y + c.rect.height / 2))
+          const at = ((c.from * BAR - lean) / 300) * SWEEP
           return (
-            <motion.g key={i} initial={{ opacity: 0 }} animate={{ opacity: [0, 0, 1, 1, 0, 0] }}
-              transition={{ ...loop, times: [0, a, Math.min(a + 0.01, 1), b, Math.min(b + 0.05, 1), 1] }}>
-              {[['#e040fb', -0.5, 0.6], ['#22d3ee', 0.5, 0.6], ['#fff', 0, 0.85]].map(([color, dx, o]) => (
-                <g key={color} transform={`translate(${dx} 0)`} stroke={color} strokeOpacity={o}>
+            <g key={i} opacity="0" style={{ ...cycle(`lit-${i}`, at), ...tilt }}>
+              <rect {...c.rect} fill="#a855f7" stroke="none" opacity="0" style={cycle('hit-fill', at)} />
+              {[['#e040fb', 'hit-red', 0.3], ['#22d3ee', 'hit-blue', 0.3], ['#fff', null, 0.45]].map(([color, hit, o]) => (
+                <g key={color} stroke={color} strokeOpacity={o} style={hit && cycle(hit, at)}>
                   <rect {...c.rect} {...line} />
                   <path d={c.d} {...line} />
                 </g>
               ))}
-            </motion.g>
+            </g>
           )
         })}
       </svg>
       {/* the playhead: a layer as wide as the drawing slides its own width, carrying a line on its left edge */}
       {!reduce && (
-        <motion.span aria-hidden className="absolute inset-0" animate={{ x: ['0%', '100%'] }} transition={loop}>
-          <span className="absolute inset-y-0 left-0 w-px bg-white/70 shadow-[-1px_0_rgb(224_64_251/.6),1px_0_rgb(34_211_238/.6)]" />
-        </motion.span>
+        <span aria-hidden className="absolute inset-0" style={{ animation: `sweep ${SWEEP}s linear infinite` }}>
+          <span className="absolute inset-y-0 left-0 w-px bg-white/80 shadow-[-1px_0_rgb(224_64_251/.7),1px_0_rgb(34_211_238/.7)]" style={tilt} />
+        </span>
       )}
     </span>
   )
