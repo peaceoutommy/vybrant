@@ -516,7 +516,7 @@ function CookieNotice() {
     setOpen(false)
   }
   return (
-    <div role="region" aria-label="Cookies" className={`${glass} fixed right-4 bottom-4 left-4 z-30 flex items-center gap-4 bg-[#0c0a12]/90 p-4 sm:left-auto sm:max-w-sm md:bottom-24`}>
+    <div role="region" aria-label="Cookies" className={`${glass} fixed right-4 bottom-4 left-4 z-30 flex items-center gap-4 bg-[#0c0a12]/90 p-4 [--frost:.85] sm:left-auto sm:max-w-sm md:bottom-24`}>
       <p className="text-sm leading-relaxed text-white/70">{cookies.text}</p>
       <button className={`${mono} shrink-0 rounded-full bg-white/90 px-4 py-2.5 text-[#060509] hover:bg-white`} onClick={close}>{cookies.ok}</button>
     </div>
