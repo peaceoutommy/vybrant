@@ -53,7 +53,8 @@ BrowserModel::BrowserModel(App& app, QObject* parent)
     });
     auto tagMap = s.value("browser/tags").toMap();
     for (auto it = tagMap.begin(); it != tagMap.end(); ++it) m_tags[it.key()] = it.value().toStringList();
-    m_dirs = s.value("browser/dirs").toStringList();
+    for (auto& d : s.value("browser/dirs").toStringList())   // saved before paths were cleaned: "/x/samples/" had no name
+        if (!m_dirs.contains(QDir::cleanPath(d))) m_dirs << QDir::cleanPath(d);
     if (m_dirs.isEmpty()) {
         m_dirs << QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
         for (auto& d : {"/usr/share/sounds", "/usr/share/hydrogen/data/drumkits", "/usr/share/sounds/sf2"})
@@ -102,9 +103,11 @@ void BrowserModel::reindex() {
     }).detach();
 }
 void BrowserModel::setLibraryDirs(const QStringList& d) {
-    m_dirs = d;
+    m_dirs.clear();
+    for (auto& p : d)   // a trailing slash (some folder pickers add one) would leave the folder without a name to show
+        if (!m_dirs.contains(QDir::cleanPath(p))) m_dirs << QDir::cleanPath(p);
     QSettings s;
-    s.setValue("browser/dirs", d);
+    s.setValue("browser/dirs", m_dirs);
     s.sync();
     reindex();
     rebuild();
@@ -238,18 +241,22 @@ void BrowserModel::buildTree() {
     if (psamples->rowCount() == 0) psamples->appendRow(makeItem("(no samples used yet)", Category, "hint0"));
     // Favorites
     m_favRoot = addCategory("Favorites");
-    // Library folders: each one is a top-level entry (drag to reorder, right-click to remove)
-    for (auto& d : m_dirs)
-        if (QDir(d).exists()) {
-            auto* it = makeItem(QFileInfo(d).fileName().isEmpty() ? d : QFileInfo(d).fileName(), Folder, "dir:" + d, d);
-            QFont f = theme::boldFont();
-            it->setFont(f);
-            it->setForeground(theme::text());
-            it->setData(false, LoadedRole);
-            it->appendRow(new QStandardItem("..."));
-            it->setToolTip(d);
-            appendRow(it);
-        }
+    // Library folders: each one is a top-level entry (drag to reorder, right-click to remove). One that isn't there right now
+    // (a drive not mounted yet) keeps its place, greyed out and empty, until the panel's re-check sees it come back
+    m_missing.clear();
+    for (auto& d : m_dirs) {
+        bool here = QDir(d).exists();
+        auto* it = makeItem(QFileInfo(d).fileName().isEmpty() ? d : QFileInfo(d).fileName(), Folder, "dir:" + d, d);
+        QFont f = theme::boldFont();
+        it->setFont(f);
+        it->setForeground(here ? theme::text() : theme::textDim());
+        it->setData(!here, LoadedRole);   // a missing folder counts as listed, so nothing tries to read it
+        it->setData(!here, MissingRole);
+        if (here) it->appendRow(new QStandardItem("..."));
+        else m_missing << d;
+        it->setToolTip(here ? d : QString("Not available: %1 (drive not connected?)").arg(d));
+        appendRow(it);
+    }
     // Instruments & effects
     auto* inst = addCategory("Instruments");
     auto* fx = addCategory("Effects");
@@ -589,6 +596,18 @@ BrowserPanel::BrowserPanel(App& app, QWidget* parent)
     connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this,
         [this](const QModelIndex& cur, const QModelIndex&) { onCurrentChanged(cur); });
     connect(&m_app.pluginDb(), &PluginDatabase::changed, this, [this] { rebuildKeepingExpanded(); });
+    // a library folder on a drive that mounts after startup: a timer rather than a focus re-check, since mounting happens
+    // outside the app and the browser may never get focus; it only stats the missing folders, usually none
+    m_missingTimer.setInterval(3000);
+    connect(&m_missingTimer, &QTimer::timeout, this, [this] {
+        for (auto& d : m_model->missingDirs())
+            if (QDir(d).exists()) {
+                m_model->reindex();
+                rebuildKeepingExpanded();
+                return;
+            }
+    });
+    m_missingTimer.start();
 }
 void BrowserPanel::applySearch() {
     QString t = m_search->text().trimmed();
@@ -748,6 +767,28 @@ void BrowserPanel::onClicked(const QModelIndex& idx) {
         m_app.previewFile(idx.data(BrowserModel::PathRole).toString());   // re-click restarts the preview
 }
 QWidget* BrowserPanel::debugViewport() const { return m_tree->viewport(); }
+QString BrowserPanel::debugLibrary() {
+    QStringList out;
+    for (int r = 0; r < m_model->rowCount(); ++r) {
+        QModelIndex i = m_model->index(r, 0);
+        if (!m_model->isRootFolder(i)) continue;
+        m_tree->expand(i);   // lists it, as a click would
+        QString s = i.data().toString() + ":" + QString::number(m_model->rowCount(i));
+        if (i.data(BrowserModel::MissingRole).toBool()) s += ":missing:" + i.data(Qt::ToolTipRole).toString();
+        out << s;
+    }
+    return out.join(" | ");
+}
+bool BrowserPanel::debugContext(const QString& name) {
+    for (int r = 0; r < m_model->rowCount(); ++r) {
+        QModelIndex i = m_model->index(r, 0);
+        if (!m_model->isRootFolder(i) || i.data().toString() != name) continue;
+        m_tree->scrollTo(i);
+        onContext(m_tree->visualRect(i).center());
+        return true;
+    }
+    return false;
+}
 QPoint BrowserPanel::debugAddButton() const {
     std::function<QModelIndex(const QModelIndex&)> find = [&](const QModelIndex& parent) -> QModelIndex {
         for (int r = 0; r < m_model->rowCount(parent); ++r) {
@@ -869,14 +910,14 @@ void BrowserPanel::onContext(const QPoint& pos) {
                 if (ok) m_model->setTags(key, t.split(' ', Qt::SkipEmptyParts));
             });
         }
-        menu.addSeparator();
+    } else {   // the browser's own actions, on its empty space only
+        menu.addAction("Add folder to browser...", [this] { addFolderDialog(); });
+        menu.addAction("Refresh", [this] {
+            m_model->reindex();
+            rebuildKeepingExpanded();
+        });
     }
-    menu.addAction("Add folder to browser...", [this] { addFolderDialog(); });
-    menu.addAction("Refresh", [this] {
-        m_model->reindex();
-        rebuildKeepingExpanded();
-    });
-    menu.exec(m_tree->viewport()->mapToGlobal(pos));
+    if (!menu.isEmpty()) menu.exec(m_tree->viewport()->mapToGlobal(pos));
 }
 
 }   // namespace mt

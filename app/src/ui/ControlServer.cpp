@@ -447,6 +447,24 @@ QString ControlServer::handle(const QString& line) {
                 toast = l->text();
         return QString("channels=%1 toast=%2").arg(m_app.project().channels.size()).arg(toast);
     }
+    if (c == "browserdirs") return m_win.browser()->debugLibrary();   // root library folders: "<name>:<rows>[:missing:<tooltip>] | ..."
+    if (c == "browsermenu" && a.size() >= 3) {   // right-click a root library folder, pick an action: browsermenu <name> <action prefix>
+        QString prefix = a.mid(2).join(' ');
+        auto titles = std::make_shared<QString>();   // outlives this call when no menu opened
+        QTimer::singleShot(0, [titles, prefix] {
+            auto* m = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!m) return;
+            QAction* pick = nullptr;
+            for (auto* act : m->actions()) {
+                if (!act->text().isEmpty()) *titles += act->text() + ";";
+                if (!pick && act->text().startsWith(prefix)) pick = act;
+            }
+            m->close();
+            if (pick) pick->trigger();
+        });
+        if (!m_win.browser()->debugContext(a[1])) return "err no folder";
+        return "menu=" + *titles;
+    }
     if (c == "projpanel") return m_win.samplesPanel()->debugState();
     if (c == "projpick" &&
         a.size() >= 3) {   // click a row in the project panel: projpick <tab 0 samples / 1 patterns / 2 automation> <row>

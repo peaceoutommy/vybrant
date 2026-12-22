@@ -22,7 +22,7 @@ namespace mt {
 class BrowserModel : public QStandardItemModel {
     Q_OBJECT
 public:
-    enum Role { PathRole = Qt::UserRole + 1, KindRole, KeyRole, FavRole, TagsRole, LoadedRole, PluginKeyRole };
+    enum Role { PathRole = Qt::UserRole + 1, KindRole, KeyRole, FavRole, TagsRole, LoadedRole, PluginKeyRole, MissingRole };
     enum Kind {
         Folder,
         AudioFile,
@@ -72,6 +72,7 @@ public:
     void setTags(const QString& key, const QStringList& t);
     QStringList libraryDirs() const { return m_dirs; }
     void setLibraryDirs(const QStringList& d);
+    QStringList missingDirs() const { return m_missing; }   // library folders that weren't there at the last rebuild
 
 private:
     QStandardItem* addCategory(const QString& name, Kind kind = Category);
@@ -83,6 +84,7 @@ private:
     QSet<QString> m_favorites;
     QMap<QString, QStringList> m_tags;
     QStringList m_dirs;
+    QStringList m_missing;
     QStandardItem* m_favRoot = nullptr;
     QString m_search;
     struct IndexEntry {
@@ -133,6 +135,9 @@ public:
     // tests: viewport point of the '+' on the first sample row (after debugSearch); (-1,-1) when there is none
     QPoint debugAddButton() const;
     QWidget* debugViewport() const;
+    // tests: the root library folders as "<name>:<rows>[:missing:<tooltip>]" (expands the available ones), and their context menu
+    QString debugLibrary();
+    bool debugContext(const QString& name);
     void debugSearch(const QString& t) {
         m_search->setText(t);
         m_searchTimer.stop();
@@ -157,6 +162,7 @@ private:
     BrowserModel* m_model;
     QLineEdit* m_search;
     QTimer m_searchTimer;
+    QTimer m_missingTimer;
     PreviewBar* m_previewBar;
     QString m_highlighted;
     qint64 m_lastAutoPreview = 0;
