@@ -260,6 +260,27 @@ def main():
     check(r.startswith("channels=") and "kit_clap" in r, "a folder that came back is searchable", r)
     ins.quit()
 
+    # ---- a drive mounting: its folder shows up empty a moment before its files do; the browser must not keep the empty listing
+    late = os.path.join(tmp, "drive2", "Late")
+    cfg19 = os.path.join(tmp, "cfg19")
+    os.makedirs(os.path.join(cfg19, "Vybrant"))
+    with open(os.path.join(cfg19, "Vybrant", "Vybrant.conf"), "w") as f:
+        f.write(f"[browser]\nchordLibrary=true\ndirs={late}\n")
+    ins = Instance(cfg19, sock)
+    ins.send("browserdirs")   # opened while missing, as a click on it would
+    os.makedirs(late)   # the mount point, still empty
+    time.sleep(3.5)
+    ins.send("browserdirs")   # looked at while the drive is still mounting
+    with wave.open(os.path.join(late, "late_snare.wav"), "wb") as w:   # the drive's files arrive
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"\x10\x00" * 4410)
+    for _ in range(40):
+        r = ins.send("browserdirs")
+        if r == "Late:1":
+            break
+        time.sleep(0.25)
+    check(r == "Late:1", "a drive whose folder appears before its files shows them once they arrive, no restart", r)
+    ins.quit()
+
     # ---- project samples panel: browser drops save a sample unplaced, double-click opens its details, 'Show on playlist'
     cfg8 = os.path.join(tmp, "cfg8")
     os.makedirs(cfg8)

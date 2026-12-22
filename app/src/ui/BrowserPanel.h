@@ -163,6 +163,7 @@ private:
     QLineEdit* m_search;
     QTimer m_searchTimer;
     QTimer m_missingTimer;
+    QSet<QString> m_appearing;   // missing library folders seen on the last check
     PreviewBar* m_previewBar;
     QString m_highlighted;
     qint64 m_lastAutoPreview = 0;

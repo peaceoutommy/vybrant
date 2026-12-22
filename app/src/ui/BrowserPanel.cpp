@@ -176,6 +176,8 @@ void BrowserModel::populateFolder(QStandardItem* item) {
         if (AudioFile::isAudioFile(p)) item->appendRow(makeItem(fi.fileName(), AudioFile, "file:" + p, p));
         else if (fi.suffix() == "mtp" || MidiFile::isMidiFile(p)) item->appendRow(makeItem(fi.fileName(), ProjectFile, "file:" + p, p));
     }
+    // an empty listing isn't kept: a drive still mounting shows its folder before its files, so opening it again reads it again
+    if (!item->rowCount()) item->setData(false, LoadedRole);
 }
 void BrowserModel::rebuild() {
     if (m_search.isEmpty()) buildTree();
@@ -600,12 +602,16 @@ BrowserPanel::BrowserPanel(App& app, QWidget* parent)
     // outside the app and the browser may never get focus; it only stats the missing folders, usually none
     m_missingTimer.setInterval(3000);
     connect(&m_missingTimer, &QTimer::timeout, this, [this] {
+        // a drive's mount point appears a moment before its files: a folder is back once it's been there on two checks in a row
+        QSet<QString> here;
         for (auto& d : m_model->missingDirs())
-            if (QDir(d).exists()) {
-                m_model->reindex();
-                rebuildKeepingExpanded();
-                return;
-            }
+            if (QDir(d).exists()) here << d;
+        bool back = here.intersects(m_appearing);
+        m_appearing = here;
+        if (back) {
+            m_model->reindex();
+            rebuildKeepingExpanded();
+        }
     });
     m_missingTimer.start();
 }
@@ -772,7 +778,8 @@ QString BrowserPanel::debugLibrary() {
     for (int r = 0; r < m_model->rowCount(); ++r) {
         QModelIndex i = m_model->index(r, 0);
         if (!m_model->isRootFolder(i)) continue;
-        m_tree->expand(i);   // lists it, as a click would
+        m_tree->collapse(i);   // opens it afresh, as a click on a closed folder would: lists it
+        m_tree->expand(i);
         QString s = i.data().toString() + ":" + QString::number(m_model->rowCount(i));
         if (i.data(BrowserModel::MissingRole).toBool()) s += ":missing:" + i.data(Qt::ToolTipRole).toString();
         out << s;
