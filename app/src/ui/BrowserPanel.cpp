@@ -405,8 +405,34 @@ QMimeData* BrowserModel::mimeData(const QModelIndexList& indexes) const {
     return md;
 }
 
+// folders dragged in from a file manager; files (our own sample drags included) are not library folders
+static QStringList droppedFolders(const QMimeData* data) {
+    QStringList out;
+    for (auto& u : data->urls())
+        if (u.isLocalFile() && QFileInfo(u.toLocalFile()).isDir()) out << QDir::cleanPath(u.toLocalFile());
+    return out;
+}
+bool BrowserModel::canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const {
+    if (data->hasFormat("application/x-vybrant-folder")) return !parent.parent().isValid();
+    return !droppedFolders(data).isEmpty();
+}
 bool BrowserModel::dropMimeData(const QMimeData* data, Qt::DropAction, int row, int, const QModelIndex& parent) {
-    if (!data->hasFormat("application/x-vybrant-folder")) return false;
+    if (!data->hasFormat("application/x-vybrant-folder")) {
+        QStringList add = droppedFolders(data);
+        if (add.isEmpty()) return false;
+        // on a library folder or between root rows: that place among the library folders; anywhere else: the end
+        int targetRow = !parent.isValid() ? row : isRootFolder(parent) && row < 0 ? parent.row() : -1;
+        if (targetRow < 0) targetRow = rowCount();
+        int before = 0;
+        for (int r = 0; r < std::min(targetRow, rowCount()); ++r)
+            if (item(r)->data(KindRole).toInt() == Folder) ++before;
+        QStringList dirs = m_dirs;
+        for (auto& d : add)   // one already listed keeps its place
+            if (!dirs.contains(d)) dirs.insert(std::clamp(before++, 0, (int)dirs.size()), d);
+        if (dirs == m_dirs) return false;
+        QTimer::singleShot(0, this, [this, dirs] { setLibraryDirs(dirs); });
+        return true;
+    }
     QString path = QString::fromUtf8(data->data("application/x-vybrant-folder"));
     if (!m_dirs.contains(path)) return false;
     // target position among the root library folders (drops on categories clamp to the folder block)
@@ -515,6 +541,32 @@ void BrowserTree::startDrag(Qt::DropActions) {
     if (!md) return;
     runInAppDrag(this, std::move(md), idx.first().data().toString());
     setState(NoState);   // the view never saw the release: reset its own drag bookkeeping
+}
+// Folders from a file manager are only ever listed, never taken: whatever the drag proposes (a Shift-drag is a move), the
+// browser takes them as a copy, so the file manager never deletes them as it would after a move
+static bool asCopy(QDropEvent* e) {
+    if (e->mimeData()->hasFormat("application/x-vybrant-folder")) return false;   // the library folders' own reorder
+    if (e->possibleActions() & Qt::CopyAction) e->setDropAction(Qt::CopyAction);
+    return true;
+}
+void BrowserTree::dragEnterEvent(QDragEnterEvent* e) {
+    asCopy(e);
+    QTreeView::dragEnterEvent(e);
+}
+void BrowserTree::dragMoveEvent(QDragMoveEvent* e) {
+    if (!asCopy(e)) return QTreeView::dragMoveEvent(e);
+    QTreeView::dragMoveEvent(e);
+    // dropped deep in the tree, where items take no drops, they land at the end
+    if ((e->possibleActions() & Qt::CopyAction) && model()->canDropMimeData(e->mimeData(), Qt::CopyAction, -1, -1, QModelIndex())) {
+        e->setDropAction(Qt::CopyAction);
+        e->accept();
+    } else e->ignore();
+}
+void BrowserTree::dropEvent(QDropEvent* e) {
+    if (!asCopy(e)) return QTreeView::dropEvent(e);
+    if (!(e->possibleActions() & Qt::CopyAction)) return e->ignore();
+    QTreeView::dropEvent(e);
+    if (e->isAccepted()) e->setDropAction(Qt::CopyAction);   // the view accepts the proposed action, a move included
 }
 
 // ---------------------------------------------------------------- panel

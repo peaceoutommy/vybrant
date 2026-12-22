@@ -47,9 +47,7 @@ public:
     QStringList mimeTypes() const override { return {"text/uri-list", kItemMime, "application/x-vybrant-folder"}; }
     QMimeData* mimeData(const QModelIndexList& indexes) const override;
     bool dropMimeData(const QMimeData* data, Qt::DropAction action, int row, int column, const QModelIndex& parent) override;
-    bool canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const override {
-        return data->hasFormat("application/x-vybrant-folder") && !parent.parent().isValid();
-    }
+    bool canDropMimeData(const QMimeData* data, Qt::DropAction, int, int, const QModelIndex& parent) const override;
     Qt::DropActions supportedDropActions() const override {
         return Qt::CopyAction;
     }   // we reorder ourselves; the view must not remove rows
@@ -124,6 +122,9 @@ public:
 
 protected:
     void startDrag(Qt::DropActions supportedActions) override;
+    void dragEnterEvent(QDragEnterEvent* e) override;
+    void dragMoveEvent(QDragMoveEvent* e) override;
+    void dropEvent(QDropEvent* e) override;
 };
 
 class BrowserPanel : public QWidget {

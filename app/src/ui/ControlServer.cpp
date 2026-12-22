@@ -32,6 +32,7 @@
 #include <QUrl>
 #include <QMimeData>
 #include <QAbstractItemView>
+#include <QTreeView>
 #include <QComboBox>
 #include <QMenu>
 #include <QInputDialog>
@@ -294,6 +295,30 @@ QString ControlServer::handle(const QString& line) {
             .arg(mv.isAccepted())
             .arg(dr.isAccepted())
             .arg(m_app.project().channels.size());
+    }
+    if (c == "browserdrop" && a.size() >= 3) {   // a file manager drag dropped on a browser row: browserdrop <row text> [shift] <path>...
+        const bool shift = a[2] == "shift";   // a Shift-drag proposes a move
+        auto* tree = m_win.browser()->findChild<QTreeView*>();
+        auto hits = tree->model()->match(tree->model()->index(0, 0), Qt::DisplayRole, a[1], 1, Qt::MatchExactly | Qt::MatchRecursive);
+        if (hits.isEmpty()) return "err no row " + a[1];
+        tree->scrollTo(hits.first());
+        auto* md = new QMimeData();
+        QList<QUrl> urls;
+        for (int i = shift ? 3 : 2; i < a.size(); ++i) urls << QUrl::fromLocalFile(a[i]);
+        md->setUrls(urls);
+        QPoint pos = tree->visualRect(hits.first()).center();
+        QDragEnterEvent en(
+            pos, Qt::CopyAction | Qt::MoveAction | Qt::LinkAction, md, Qt::LeftButton, shift ? Qt::ShiftModifier : Qt::NoModifier);
+        QCoreApplication::sendEvent(tree->viewport(), &en);
+        QDragMoveEvent mv(
+            pos, Qt::CopyAction | Qt::MoveAction | Qt::LinkAction, md, Qt::LeftButton, shift ? Qt::ShiftModifier : Qt::NoModifier);
+        QCoreApplication::sendEvent(tree->viewport(), &mv);
+        QDropEvent dr(
+            QPointF(pos), Qt::CopyAction | Qt::MoveAction | Qt::LinkAction, md, Qt::LeftButton, shift ? Qt::ShiftModifier : Qt::NoModifier);
+        QCoreApplication::sendEvent(tree->viewport(), &dr);
+        delete md;
+        const char* act = dr.dropAction() == Qt::CopyAction ? "copy" : dr.dropAction() == Qt::MoveAction ? "move" : "other";
+        return QString("enter=%1 move=%2 drop=%3 action=%4").arg(en.isAccepted()).arg(mv.isAccepted()).arg(dr.isAccepted()).arg(act);
     }
     if (c == "prclick" && a.size() >= 3) {   // click a piano-roll cell: prclick <tick> <pitch> [right]
         auto* v = m_win.pianoRoll()->view();

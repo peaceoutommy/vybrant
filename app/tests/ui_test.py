@@ -281,6 +281,35 @@ def main():
     check(r == "Late:1", "a drive whose folder appears before its files shows them once they arrive, no restart", r)
     ins.quit()
 
+    # ---- folders dragged from a file manager onto the browser become library folders; files and folders already listed add nothing
+    drop_a, drop_b, drop_c, drop_d = (os.path.join(tmp, "dropped", n) for n in ("DropA", "DropB", "DropC", "DropD"))
+    for d in (drop_a, drop_b, drop_c, drop_d):
+        os.makedirs(d)
+    cfg20 = os.path.join(tmp, "cfg20")
+    os.makedirs(os.path.join(cfg20, "Vybrant"))
+    with open(os.path.join(cfg20, "Vybrant", "Vybrant.conf"), "w") as f:
+        f.write(f"[browser]\nchordLibrary=true\ndirs={lib}\n")
+    ins = Instance(cfg20, sock)
+    names = lambda: [x.split(":")[0] for x in ins.send("browserdirs").split(" | ")]   # also lists (expands) each folder
+    names()
+    r = ins.send(f"browserdrop lib {drop_a}")
+    check(r.startswith("enter=1 move=1 drop=1") and names() == ["DropA", "lib"], "a folder dropped on a library folder is added at its place", f"{r} / {names()}")
+    r = ins.send(f"browserdrop snare_hit.wav {drop_b} {drop_c}")   # inside a library folder: not among the root folders
+    check(r.startswith("enter=1 move=1 drop=1") and names() == ["DropA", "lib", "DropB", "DropC"], "folders dropped inside a folder's listing go at the end", f"{r} / {names()}")
+    r = ins.send(f"browserdrop Kick {drop_d}")   # the project's Kick channel, two levels deep: a row that takes no drops itself
+    check(r.startswith("enter=1 move=1 drop=1") and names()[-1] == "DropD", "a folder dropped deep in the tree goes at the end", f"{r} / {names()}")
+    conf = open(os.path.join(cfg20, "Vybrant", "Vybrant.conf")).read()
+    check(all(d in conf for d in (drop_a, drop_b, drop_c, drop_d)), "dropped folders are saved to [browser] dirs", conf)
+    drop_e = os.path.join(tmp, "dropped", "DropE")
+    os.makedirs(drop_e)
+    r = ins.send(f"browserdrop lib shift {drop_e}")   # a Shift-drag proposes a move: taken as a copy, so the file manager keeps the folder
+    check(r == "enter=1 move=1 drop=1 action=copy" and "DropE" in names(), "a Shift-dragged folder is added and taken as a copy, never a move", r)
+    r = ins.send(f"browserdrop lib {os.path.join(lib, 'snare_hit.wav')}")
+    check("move=0 drop=0" in r and names() == ["DropA", "DropE", "lib", "DropB", "DropC", "DropD"], "a dropped audio file adds nothing", f"{r} / {names()}")
+    r = ins.send(f"browserdrop lib {drop_c}/")   # already listed (with a picker's trailing slash)
+    check(" drop=0" in r and names() == ["DropA", "DropE", "lib", "DropB", "DropC", "DropD"], "a folder already listed is not added twice", f"{r} / {names()}")
+    ins.quit()
+
     # ---- project samples panel: browser drops save a sample unplaced, double-click opens its details, 'Show on playlist'
     cfg8 = os.path.join(tmp, "cfg8")
     os.makedirs(cfg8)
