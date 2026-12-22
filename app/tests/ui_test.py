@@ -223,6 +223,40 @@ def main():
     check(r.startswith("enter=1 move=1 drop=1") and r.endswith(f"channels={n + 1}"), "a sample dropped on the channel rack adds a channel", r)
     ins.quit()
 
+    # ---- library folders on a drive that isn't mounted yet stay in the browser, greyed out, and come back when it is
+    drive = os.path.join(tmp, "drive")
+    kits, samples = os.path.join(drive, "Kits"), os.path.join(drive, "Samples")
+    cfg18 = os.path.join(tmp, "cfg18")
+    os.makedirs(os.path.join(cfg18, "Vybrant"))
+    with open(os.path.join(cfg18, "Vybrant", "Vybrant.conf"), "w") as f:
+        f.write(f"[browser]\nchordLibrary=true\ndirs={samples}, {lib}, {kits}\n")   # the shipped chord library listed already
+    ins = Instance(cfg18, sock)
+    r = ins.send("browserdirs")
+    parts = r.split(" | ")
+    check(len(parts) == 3 and parts[0].startswith("Samples:0:missing:") and parts[1] == "lib:1" and parts[2].startswith("Kits:0:missing:"),
+          "missing library folders keep their place, flagged and empty", r)
+    check(f"Not available: {kits} (drive not connected?)" in r, "a missing folder's tooltip gives its path", r)
+    os.makedirs(kits)
+    with wave.open(os.path.join(kits, "kit_clap.wav"), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"\x10\x00" * 4410)
+    for _ in range(40):   # re-checked on a timer
+        r = ins.send("browserdirs")
+        if "Kits:1" in r:
+            break
+        time.sleep(0.25)
+    check(r.split(" | ")[-1] == "Kits:1" and "Samples:0:missing:" in r, "a folder that appears turns into a normal one, no restart", r)
+    r = ins.send("browsermenu Samples Remove")
+    conf = open(os.path.join(cfg18, "Vybrant", "Vybrant.conf")).read()
+    check("Remove from browser" in r and samples not in conf and kits in conf, "a missing folder can be removed from the browser", f"{r} / {conf}")
+    check(ins.send("browserdirs") == "lib:1 | Kits:1", "and it is gone from the tree", ins.send("browserdirs"))
+    for _ in range(20):   # the folder that came back is indexed for search again
+        r = ins.send("browserplus kit_clap")
+        if r.startswith("channels="):
+            break
+        time.sleep(0.25)
+    check(r.startswith("channels=") and "kit_clap" in r, "a folder that came back is searchable", r)
+    ins.quit()
+
     # ---- project samples panel: browser drops save a sample unplaced, double-click opens its details, 'Show on playlist'
     cfg8 = os.path.join(tmp, "cfg8")
     os.makedirs(cfg8)
