@@ -1153,6 +1153,111 @@ int runSelfTest(App& app) {
             "a pattern's play position: in a clip of its own length and a repeating clip; a clip stretched to 4 bars that plays it "
             "once makes the pattern 4 bars, and its untouched twin stays one bar");
     }
+    // ---- make unique on a chop of a sliced sample: it gets its own copy of the source trimmed to the frames it plays, so it sounds
+    // the same, and Reverse then plays the chop backwards, not the mirrored part of the sample. The sample is a ramp, so each output
+    // sample tells the source frame played.
+    {
+        auto& pr = app.project();
+        auto& eng = app.engine();
+        TransportSettings saved = pr.transport;
+        pr.transport.bpm = 120;   // a beat is 22050 frames
+        pr.transport.tempoPoints.clear();
+        pr.transport.songMode = true;
+        pr.transport.loopEnabled = pr.transport.metronome = pr.transport.countIn = false;
+        const int64_t n = 176400;
+        QString path = tmp.path() + "/chops.wav";
+        std::vector<float> ramp(n);
+        for (int64_t i = 0; i < n; ++i) ramp[i] = (float)i / n;
+        AudioFile::write(path, ramp.data(), 1, n, 44100, 32, "wav", &err);
+        eng.offlineBegin(44100, 512);
+        app.cache().getSync(path);
+        Id track = app.addPlaylistTrack("Chops");
+        pr.track(track)->solo = true;   // only these clips play
+        AudioSource src;
+        src.id = pr.newId();
+        src.filePath = path;
+        src.name = "chops";
+        src.sampleRate = 44100;
+        src.channels = 1;
+        src.frames = n;
+        pr.audioSources.push_back(src);
+        Clip c;
+        c.id = pr.newId();
+        c.type = ClipType::Audio;
+        c.trackId = track;
+        c.sourceId = src.id;
+        c.start = 4 * PPQ;
+        c.length = 8 * PPQ;
+        c.loopSource = false;
+        c.name = src.name;
+        pr.clips.push_back(c);
+        app.splitClip(c.id, 6 * PPQ);   // chops of 2, 3 and 3 beats
+        auto chopAt = [&](Tick t) -> const Clip* {
+            for (auto& x : pr.clips)
+                if (x.trackId == track && x.start == t) return &x;
+            return nullptr;
+        };
+        app.splitClip(chopAt(6 * PPQ)->id, 9 * PPQ);
+        Id first = chopAt(4 * PPQ)->id, mid = chopAt(6 * PPQ)->id, last = chopAt(9 * PPQ)->id;
+        std::vector<float> l(512), r(512);
+        auto play = [&](Tick from, int64_t frames) {   // the output from 'from' on, one value per frame
+            std::vector<float> out;
+            eng.rebuild(pr);
+            eng.seek(from);
+            eng.play();
+            for (int k; frames > 0; frames -= k) {
+                eng.offlineProcess(l.data(), r.data(), k = (int)std::min<int64_t>(512, frames));
+                out.insert(out.end(), l.begin(), l.begin() + k);
+            }
+            eng.stop();
+            return out;
+        };
+        auto maxDiff = [](const std::vector<float>& a, const std::vector<float>& b) {
+            float d = a.size() == b.size() ? 0.f : 1.f;
+            for (size_t i = 0; i < std::min(a.size(), b.size()); ++i) d = std::max(d, std::fabs(a[i] - b[i]));
+            return d;
+        };
+        const int64_t chop = 3 * 22050;
+        auto before = play(6 * PPQ, chop);
+        app.makeClipUnique(mid);
+        const Clip* m = pr.clip(mid);
+        const AudioSource* u = m ? pr.audioSource(m->sourceId) : nullptr;
+        bool others = pr.clip(first)->sourceId == src.id && pr.clip(first)->sourceOffset == 0 && pr.clip(last)->sourceId == src.id &&
+            pr.clip(last)->sourceOffset == 5 * PPQ && pr.audioSource(src.id)->trimStart == 0 && pr.audioSource(src.id)->trimEnd == 0;
+        bool own = u && u->id != src.id && u->filePath == path && u->name == "chops (copy)" && m->name == u->name && m->sourceOffset == 0 &&
+            u->trimStart == 2 * 22050 && u->trimEnd == 5 * 22050;
+        float same = maxDiff(before, play(6 * PPQ, chop));
+        app.edit<Clip>(mid, "Reverse clip", [](Clip& x) { x.reverse = !x.reverse; });
+        auto rev = play(6 * PPQ, chop);
+        bool backwards = rev.size() == (size_t)chop && before.size() == (size_t)chop && std::fabs(rev.front() - before.back()) < 1e-6f &&
+            std::fabs(rev.back() - before.front()) < 1e-6f;   // the chop's last frame first
+        model.undoStack().undo();
+        model.undoStack().undo();
+        Id uid = u ? u->id : 0;
+        bool undone = pr.clip(mid)->sourceId == src.id && pr.clip(mid)->sourceOffset == 2 * PPQ && !pr.audioSource(uid);
+        // a reversed chop keeps sounding the same: it plays the mirrored range, which becomes its trim
+        app.edit<Clip>(last, "Reverse clip", [](Clip& x) { x.reverse = true; });
+        auto revBefore = play(9 * PPQ, chop);
+        app.makeClipUnique(last);
+        const AudioSource* ru = pr.audioSource(pr.clip(last)->sourceId);
+        bool mirrored = ru && ru->id != src.id && ru->trimStart == 0 && ru->trimEnd == chop && pr.clip(last)->reverse;
+        float revSame = maxDiff(revBefore, play(9 * PPQ, chop));
+        CHECK(others && own && same == 0.f && backwards && undone && mirrored && revSame == 0.f,
+            QString("make unique on an audio chop: its own source trimmed to its frames, the other chops untouched, the same sound "
+                    "(max diff %1, reversed %2); Reverse plays the chop backwards (first frame %3); one undo step")
+                .arg(same)
+                .arg(revSame)
+                .arg(rev.empty() || before.empty() ? -1.0
+                                                   : (double)rev.front() / before.front() * 2 * 22050)   // the output gain cancels out
+                .toUtf8()
+                .constData());
+        eng.offlineEnd();
+        std::erase_if(pr.clips, [&](const Clip& x) { return x.trackId == track; });
+        std::erase_if(pr.audioSources, [&](const AudioSource& x) { return x.filePath == path; });
+        app.deletePlaylistTrack(track);
+        pr.transport = saved;
+        eng.rebuild(pr);
+    }
     // ---- song mode with no loop area repeats the song from its start at the last clip's whole bar; an export runs straight on
     {
         auto& pr = app.project();

@@ -1150,8 +1150,45 @@ Id App::duplicateClip(Id id, Tick newStart, Id newTrack) {
     m_model.insert<Clip>(d, "Duplicate clip");
     return d.id;
 }
+// An audio clip (a chop of a sliced sample) gets its own copy of the source, trimmed to the frames it plays, so reverse,
+// normalize and other sample edits apply to it alone. It sounds the same until then. One undo step.
 void App::makeClipUnique(Id clipId) {
     const Clip* c = project().clip(clipId);
+    if (c && c->type == ClipType::Audio) {
+        const AudioSource* s = project().audioSource(c->sourceId);
+        if (!s) return;
+        AudioSource a = *s;
+        a.id = project().newId();
+        a.name = s->name + " (copy)";
+        Clip nc = *c;
+        nc.sourceId = a.id;
+        if (nc.name == s->name) nc.name = a.name;
+        // trims count frames of the cached file (engine rate), as the engine and the waveform read them; stretched assets scale
+        // them by the ratio, so unstretched frames are right for every mode
+        double sr = m_cache.sampleRate();
+        AudioAssetPtr asset = m_cache.get(s->filePath);
+        int64_t end = s->trimEnd > 0 ? s->trimEnd
+            : asset                  ? asset->frames
+            : s->sampleRate > 0      ? (int64_t)std::llround(s->frames * sr / s->sampleRate)
+                                     : 0;
+        int64_t len = end - s->trimStart;
+        TempoMap tm = project().transport.tempoMap();   // clipSourceSeconds covers tempo fit and the tempo map
+        double p0 = clipSourceSeconds(*c, c->start, tm) * sr, p1 = clipSourceSeconds(*c, c->start + project().clipLength(*c), tm) * sr;
+        if (!c->loopSource) p1 = std::min(p1, (double)len);   // it stops at the trim's end
+        int64_t from = (int64_t)std::floor(p0 + 1e-6), to = std::min<int64_t>(len, (int64_t)std::ceil(p1 - 1e-6));
+        if (len > 0 && p0 >= 0 && p1 <= len + 1e-6 && from < to) {   // else it loops past the source's end: keep it all, just a copy
+            bool rev = c->reverse != s->reverse;   // a reversed clip plays position p at len - 1 - p: the mirrored range
+            a.trimStart = rev ? end - to : s->trimStart + from;
+            a.trimEnd = rev ? end - from : s->trimStart + to;
+            nc.sourceOffset = 0;
+            std::erase_if(a.slices, [&a](int64_t f) { return f < a.trimStart || f >= a.trimEnd; });   // file frames, like the trims
+        }
+        std::vector<std::unique_ptr<Command>> cmds;
+        cmds.push_back(std::make_unique<InsertObjectCommand<AudioSource>>(m_model, a, "", -1));
+        cmds.push_back(std::make_unique<EditObjectCommand<Clip>>(m_model, clipId, "", [nc](Clip& x) { x = nc; }, 0));
+        m_model.macro("Make unique", std::move(cmds));
+        return;
+    }
     if (!c || c->type != ClipType::Pattern) return;
     Id np = clonePattern(c->sourceId);
     if (!np) return;

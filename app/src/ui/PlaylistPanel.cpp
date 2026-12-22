@@ -1712,6 +1712,7 @@ void PlaylistView::showClipMenu(Clip* c, const QPoint& global) {
     Id id = c->id;
     ClipType type = c->type;
     QMenu m(this);
+    m.setToolTipsVisible(true);   // the actions explain themselves on hover
     auto& proj = m_app.project();
     m.addAction(c->muted ? "Unmute" : "Mute", [this, id] { m_app.edit<Clip>(id, "Mute clip", [](Clip& x) { x.muted = !x.muted; }); });
     m.addAction("Delete", [this] { deleteSelected(); });
@@ -1742,6 +1743,9 @@ void PlaylistView::showClipMenu(Clip* c, const QPoint& global) {
         if (std::any_of(proj.clips.begin(), proj.clips.end(),
                 [c](const Clip& x) { return x.type == ClipType::Audio && x.sourceId == c->sourceId && x.trackId != c->trackId; }))
             m.addAction("Use this take here", [this, id] { useTake(id); });
+        m.addAction("Make unique", [this, id] { m_app.makeClipUnique(id); })
+            ->setToolTip("Gives this chop its own copy of the sample, trimmed to what it plays, so reverse and other sample edits "
+                         "apply to it alone");
         m.addAction(c->reverse ? "Un-reverse" : "Reverse",
             [this, id] { m_app.edit<Clip>(id, "Reverse clip", [](Clip& x) { x.reverse = !x.reverse; }); });
         m.addAction("Normalize (source)",
