@@ -229,13 +229,16 @@ def main():
     cfg18 = os.path.join(tmp, "cfg18")
     os.makedirs(os.path.join(cfg18, "Vybrant"))
     with open(os.path.join(cfg18, "Vybrant", "Vybrant.conf"), "w") as f:
-        f.write(f"[browser]\nchordLibrary=true\ndirs={samples}, {lib}, {kits}\n")   # the shipped chord library listed already
+        f.write(f"[browser]\nchordLibrary=true\ndirs={samples}, {lib}/, {kits}\n")   # lib/: a picker's trailing slash   # the shipped chord library listed already
     ins = Instance(cfg18, sock)
     r = ins.send("browserdirs")
     parts = r.split(" | ")
     check(len(parts) == 3 and parts[0].startswith("Samples:0:missing:") and parts[1] == "lib:1" and parts[2].startswith("Kits:0:missing:"),
           "missing library folders keep their place, flagged and empty", r)
     check(f"Not available: {kits} (drive not connected?)" in r, "a missing folder's tooltip gives its path", r)
+    r = ins.send("browsermenu lib Nothing")   # opens the folder's menu, picks nothing
+    check("Remove from browser" in r and "Add folder to browser" not in r and "Refresh" not in r,
+          "a folder saved with a trailing slash shows its name; its menu has no browser-wide actions", r)
     os.makedirs(kits)
     with wave.open(os.path.join(kits, "kit_clap.wav"), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(44100); w.writeframes(b"\x10\x00" * 4410)

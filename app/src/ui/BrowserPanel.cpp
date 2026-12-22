@@ -53,7 +53,8 @@ BrowserModel::BrowserModel(App& app, QObject* parent)
     });
     auto tagMap = s.value("browser/tags").toMap();
     for (auto it = tagMap.begin(); it != tagMap.end(); ++it) m_tags[it.key()] = it.value().toStringList();
-    m_dirs = s.value("browser/dirs").toStringList();
+    for (auto& d : s.value("browser/dirs").toStringList())   // saved before paths were cleaned: "/x/samples/" had no name
+        if (!m_dirs.contains(QDir::cleanPath(d))) m_dirs << QDir::cleanPath(d);
     if (m_dirs.isEmpty()) {
         m_dirs << QStandardPaths::writableLocation(QStandardPaths::MusicLocation);
         for (auto& d : {"/usr/share/sounds", "/usr/share/hydrogen/data/drumkits", "/usr/share/sounds/sf2"})
@@ -102,9 +103,11 @@ void BrowserModel::reindex() {
     }).detach();
 }
 void BrowserModel::setLibraryDirs(const QStringList& d) {
-    m_dirs = d;
+    m_dirs.clear();
+    for (auto& p : d)   // a trailing slash (some folder pickers add one) would leave the folder without a name to show
+        if (!m_dirs.contains(QDir::cleanPath(p))) m_dirs << QDir::cleanPath(p);
     QSettings s;
-    s.setValue("browser/dirs", d);
+    s.setValue("browser/dirs", m_dirs);
     s.sync();
     reindex();
     rebuild();
@@ -907,14 +910,14 @@ void BrowserPanel::onContext(const QPoint& pos) {
                 if (ok) m_model->setTags(key, t.split(' ', Qt::SkipEmptyParts));
             });
         }
-        menu.addSeparator();
+    } else {   // the browser's own actions, on its empty space only
+        menu.addAction("Add folder to browser...", [this] { addFolderDialog(); });
+        menu.addAction("Refresh", [this] {
+            m_model->reindex();
+            rebuildKeepingExpanded();
+        });
     }
-    menu.addAction("Add folder to browser...", [this] { addFolderDialog(); });
-    menu.addAction("Refresh", [this] {
-        m_model->reindex();
-        rebuildKeepingExpanded();
-    });
-    menu.exec(m_tree->viewport()->mapToGlobal(pos));
+    if (!menu.isEmpty()) menu.exec(m_tree->viewport()->mapToGlobal(pos));
 }
 
 }   // namespace mt
